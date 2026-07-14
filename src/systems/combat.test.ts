@@ -1,8 +1,10 @@
 // note: import only what the test uses — `noUnusedLocals` fails the build otherwise
-import { spawnBall, updateBalls, resolveCombat } from "./combat";
+import { spawnBall, updateBalls, resolveCombat, resetCombatTimers } from "./combat";
 import { LightingSystem } from "./lighting";
 import { createInitialPlayer, MONSTER_MAX_HP, type GameState, type Monster } from "../state/state";
 import type { Maze } from "../maze/maze";
+
+beforeEach(() => resetCombatTimers());
 
 function openMaze(cols: number, rows: number): Maze {
   const cells = Array.from({ length: cols * rows }, () => ({
