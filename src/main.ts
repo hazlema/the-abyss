@@ -45,8 +45,8 @@ const ctx = canvas.getContext("2d")!;
     }
     if (state.status !== "playing") return;
     if (KEY_DIR[e.code]) { tryMove(state, KEY_DIR[e.code]); collectPickups(state); checkEndConditions(state); }
-    else if (e.code === "Space") spawnBall(state);
-    else if (e.code === "KeyE") dropCandle(state);
+    else if (e.code === "Space" && !e.repeat) spawnBall(state);
+    else if (e.code === "KeyE" && !e.repeat) dropCandle(state);
   });
 
   const loop = createLoop(
@@ -54,6 +54,8 @@ const ctx = canvas.getContext("2d")!;
       if (state.status === "playing") {
         // player's own light aura (flashlight upgrade widens this via revealRadius)
         state.lighting.chargeRadial(state.player.pos.x, state.player.pos.y, state.player.revealRadius, 0.5);
+        // the core is a light source too — reveals its surroundings and any lurking monster
+        state.lighting.chargeRadial(state.core.x, state.core.y, 2, 0.5);
         emitCandleLight(state);
         updateBalls(state, dt);
         updateMonsters(state, dt, rng);
