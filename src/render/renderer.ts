@@ -99,23 +99,23 @@ export class Renderer {
     };
 
     // core always faintly visible
-    this.sprite("core", state.core, toScreen, TILE_W);
-    blob(state.core, PALETTE.core, 40, this.sprites.get("core") ? 0.6 : 0.9);
+    const drewCore = this.sprite("core", state.core, toScreen, TILE_W);
+    blob(state.core, PALETTE.core, 40, drewCore ? 0.6 : 0.9);
     for (const p of state.pickups) if (state.lighting.isLit(p.pos.x, p.pos.y)) {
-      this.sprite("pickup", p.pos, toScreen, Math.round(TILE_W * 0.6));
-      blob(p.pos, PALETTE.pickup, 20, this.sprites.get("pickup") ? 0.6 : 0.9);
+      const drewPickup = this.sprite("pickup", p.pos, toScreen, Math.round(TILE_W * 0.6));
+      blob(p.pos, PALETTE.pickup, 20, drewPickup ? 0.6 : 0.9);
     }
     for (const cd of state.candles) {
-      this.sprite("candle", cd.pos, toScreen, Math.round(TILE_W * 0.6));
-      blob(cd.pos, PALETTE.candle, 26, this.sprites.get("candle") ? 0.6 : 0.9);
+      const drewCandle = this.sprite("candle", cd.pos, toScreen, Math.round(TILE_W * 0.6));
+      blob(cd.pos, PALETTE.candle, 26, drewCandle ? 0.6 : 0.9);
     }
     for (const m of state.monsters) if (state.lighting.isLit(m.pos.x, m.pos.y)) {
-      this.sprite("monster", m.pos, toScreen, TILE_W);
-      blob(m.pos, PALETTE.monster, 24, this.sprites.get("monster") ? 0.6 : 0.95);
+      const drewMonster = this.sprite("monster", m.pos, toScreen, TILE_W);
+      blob(m.pos, PALETTE.monster, 24, drewMonster ? 0.6 : 0.95);
     }
     for (const b of state.balls) blob(b.pos, PALETTE.ball, 18, 1);
-    this.sprite("player", state.player.pos, toScreen, TILE_W);
-    blob(state.player.pos, PALETTE.player, 28, this.sprites.get("player") ? 0.6 : 1);
+    const drewPlayer = this.sprite("player", state.player.pos, toScreen, TILE_W);
+    blob(state.player.pos, PALETTE.player, 28, drewPlayer ? 0.6 : 1);
 
     // HUD
     c.fillStyle = "#cfe8ff";
