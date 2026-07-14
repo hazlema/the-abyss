@@ -1,6 +1,7 @@
 import { generateMaze } from "../maze/maze";
 import { LightingSystem } from "./lighting";
 import { resetCombatTimers } from "./combat";
+import type { Vec2 } from "../core/types";
 import {
   createInitialPlayer, MONSTER_MAX_HP,
   type GameState, type Player, type Monster, type Pickup, type PickupKind,
@@ -8,16 +9,20 @@ import {
 
 const PICKUP_KINDS: PickupKind[] = ["ammo", "candle", "flashlight", "health", "bounce"];
 
-function randomFreeTile(
+function pickFreeTile(
   cols: number, rows: number, rng: () => number,
-  taken: { x: number; y: number }[],
-): { x: number; y: number } {
-  for (let tries = 0; tries < 500; tries++) {
-    const x = Math.floor(rng() * cols), y = Math.floor(rng() * rows);
-    if (taken.some((t) => t.x === x && t.y === y)) continue;
-    return { x, y };
-  }
-  return { x: cols - 1, y: rows - 1 };
+  taken: Vec2[], valid: (p: Vec2) => boolean = () => true,
+): Vec2 {
+  const candidates: Vec2[] = [];
+  for (let y = 0; y < rows; y++)
+    for (let x = 0; x < cols; x++) {
+      if (taken.some((t) => t.x === x && t.y === y)) continue;
+      const p = { x, y };
+      if (!valid(p)) continue;
+      candidates.push(p);
+    }
+  if (candidates.length === 0) throw new Error("no free tile available");
+  return candidates[Math.floor(rng() * candidates.length)];
 }
 
 export function buildLevel(level: number, rng: () => number, carry?: Partial<Player>): GameState {
@@ -35,17 +40,16 @@ export function buildLevel(level: number, rng: () => number, carry?: Partial<Pla
   const monsters: Monster[] = [];
   const monsterCount = level + 1;
   for (let i = 0; i < monsterCount; i++) {
-    let pos = randomFreeTile(size, size, rng, taken);
-    // never open the level with a hunter already in chase range of the
-    // spawn (spawn is the origin, so Manhattan distance is just x+y)
-    while (pos.x + pos.y <= 3) pos = randomFreeTile(size, size, rng, taken);
+    // exhaustive candidate pick: terminates by construction, never lands on a
+    // taken tile, and keeps hunters out of chase range of the origin spawn
+    const pos = pickFreeTile(size, size, rng, taken, (p) => p.x + p.y > 3);
     taken.push(pos);
     monsters.push({ id: i + 1, pos, hp: MONSTER_MAX_HP, state: "wander" });
   }
 
   const pickups: Pickup[] = [];
   for (let i = 0; i < 4; i++) {
-    const pos = randomFreeTile(size, size, rng, taken);
+    const pos = pickFreeTile(size, size, rng, taken);
     taken.push(pos);
     pickups.push({ pos, kind: PICKUP_KINDS[Math.floor(rng() * PICKUP_KINDS.length)] });
   }
