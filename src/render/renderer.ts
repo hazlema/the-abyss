@@ -1,6 +1,7 @@
 import { gridToScreen, TILE_W, TILE_H } from "../core/iso";
 import type { GameState } from "../state/state";
 import type { Vec2 } from "../core/types";
+import { SpriteBank } from "./sprites";
 
 const PALETTE = {
   floor: [30, 120, 140] as const,   // teal
@@ -14,7 +15,21 @@ const PALETTE = {
 };
 
 export class Renderer {
-  constructor(private ctx: CanvasRenderingContext2D) {}
+  constructor(private ctx: CanvasRenderingContext2D, private sprites = new SpriteBank()) {}
+
+  private sprite(name: string, g: Vec2, toScreen: (g: Vec2) => Vec2, size: number) {
+    const img = this.sprites.get(name);
+    if (!img) return false;
+    const s = toScreen(g);
+    this.ctx.save();
+    // "screen" blend: black pixels contribute nothing, so sprites generated on a
+    // black background composite cleanly even without a real alpha channel —
+    // and glowing sprites additively brighten the scene, which fits the aesthetic.
+    this.ctx.globalCompositeOperation = "screen";
+    this.ctx.drawImage(img, s.x - size / 2, s.y - size / 2, size, size);
+    this.ctx.restore();
+    return true;
+  }
 
   private diamond(sx: number, sy: number) {
     const c = this.ctx;
@@ -84,12 +99,23 @@ export class Renderer {
     };
 
     // core always faintly visible
-    blob(state.core, PALETTE.core, 40, 0.9);
-    for (const p of state.pickups) if (state.lighting.isLit(p.pos.x, p.pos.y)) blob(p.pos, PALETTE.pickup, 20, 0.9);
-    for (const cd of state.candles) blob(cd.pos, PALETTE.candle, 26, 0.9);
-    for (const m of state.monsters) if (state.lighting.isLit(m.pos.x, m.pos.y)) blob(m.pos, PALETTE.monster, 24, 0.95);
+    this.sprite("core", state.core, toScreen, TILE_W);
+    blob(state.core, PALETTE.core, 40, this.sprites.get("core") ? 0.6 : 0.9);
+    for (const p of state.pickups) if (state.lighting.isLit(p.pos.x, p.pos.y)) {
+      this.sprite("pickup", p.pos, toScreen, Math.round(TILE_W * 0.6));
+      blob(p.pos, PALETTE.pickup, 20, this.sprites.get("pickup") ? 0.6 : 0.9);
+    }
+    for (const cd of state.candles) {
+      this.sprite("candle", cd.pos, toScreen, Math.round(TILE_W * 0.6));
+      blob(cd.pos, PALETTE.candle, 26, this.sprites.get("candle") ? 0.6 : 0.9);
+    }
+    for (const m of state.monsters) if (state.lighting.isLit(m.pos.x, m.pos.y)) {
+      this.sprite("monster", m.pos, toScreen, TILE_W);
+      blob(m.pos, PALETTE.monster, 24, this.sprites.get("monster") ? 0.6 : 0.95);
+    }
     for (const b of state.balls) blob(b.pos, PALETTE.ball, 18, 1);
-    blob(state.player.pos, PALETTE.player, 28, 1);
+    this.sprite("player", state.player.pos, toScreen, TILE_W);
+    blob(state.player.pos, PALETTE.player, 28, this.sprites.get("player") ? 0.6 : 1);
 
     // HUD
     c.fillStyle = "#cfe8ff";
