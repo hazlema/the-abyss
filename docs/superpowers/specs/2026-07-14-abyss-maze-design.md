@@ -86,7 +86,7 @@ You descend, level by level, through a bioluminescent alien cave drowned in dark
 
 ## Error / Edge Handling
 - Maze generator guarantees the core is reachable from spawn (backtracker property).
-- Monsters and pickups never spawn on the core or player spawn tile.
+- Monsters and pickups never spawn on the core or player spawn tile; monsters additionally spawn outside chase range of the player spawn (Manhattan distance > 3) so a level never opens with a hunter already chasing.
 - Ball despawns on energy exhaustion; cap max simultaneous balls to bound work.
 - Clamp health/ammo/candles to valid ranges.
 

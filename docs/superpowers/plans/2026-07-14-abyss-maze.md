@@ -73,7 +73,9 @@
 - [ ] **Step 3: Create `vite.config.ts`**
 
 ```ts
-import { defineConfig } from "vite";
+// NOTE: import from "vitest/config", not "vite" — the `test` key only exists
+// in vitest's config type.
+import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: { globals: true, environment: "node" },
@@ -811,7 +813,8 @@ git commit -m "feat: grid movement with wall collision and trail lighting"
 
 ```ts
 // src/systems/combat.test.ts
-import { spawnBall, updateBalls, resolveCombat, BALL_SPEED } from "./combat";
+// note: import only what the test uses — `noUnusedLocals` fails the build otherwise
+import { spawnBall, updateBalls, resolveCombat } from "./combat";
 import { LightingSystem } from "./lighting";
 import { createInitialPlayer, MONSTER_MAX_HP, type GameState, type Monster } from "../state/state";
 import type { Maze } from "../maze/maze";
@@ -860,10 +863,15 @@ test("ball reflects off a wall (velocity x inverts at border)", () => {
   s.player.pos = { x: 2, y: 1 };
   s.player.facing = "E";
   spawnBall(s);
-  // run enough time to hit the east border wall of col 3
-  for (let i = 0; i < 60; i++) updateBalls(s, 1 / 60);
-  // after bouncing, x-velocity should have gone negative at least once:
-  expect(s.balls.length === 0 || s.balls[0].vel.x < 0).toBe(true);
+  // Detect the FIRST reflection rather than checking final velocity — in a
+  // 4-wide maze the ball bounces off the east wall and then the west wall,
+  // so vel.x can be positive again by any fixed end time.
+  let reflected = false;
+  for (let i = 0; i < 60 && !reflected; i++) {
+    updateBalls(s, 1 / 60);
+    if (s.balls.length > 0 && s.balls[0].vel.x < 0) reflected = true;
+  }
+  expect(reflected).toBe(true);
 });
 
 test("ball charges light along its path", () => {
@@ -874,17 +882,21 @@ test("ball charges light along its path", () => {
   expect(s.lighting.get(3, 2)).toBeGreaterThan(0);
 });
 
-test("ball hitting a monster deals BALL_DAMAGE and dies after enough hits", () => {
+test("balls kill a monster in three hits (10 damage each)", () => {
   const s = baseState(openMaze(10, 10));
   const mon: Monster = { id: 1, pos: { x: 4, y: 2 }, hp: MONSTER_MAX_HP, state: "wander" };
   s.monsters.push(mon);
   s.player.facing = "E";
-  spawnBall(s);
-  for (let i = 0; i < 120 && s.monsters.length > 0; i++) {
+  s.player.ammo = 5;
+  // A ball is CONSUMED when it hits, so one kill takes three balls.
+  // Re-fire whenever the previous ball is gone.
+  for (let i = 0; i < 600 && s.monsters.length > 0; i++) {
+    if (s.balls.length === 0) spawnBall(s);
     updateBalls(s, 1 / 60);
     resolveCombat(s, 1 / 60);
   }
-  expect(s.monsters.length).toBe(0); // 30hp / 10 per hit -> dead
+  expect(s.monsters.length).toBe(0); // 30hp / 10 per hit -> 3 hits
+  expect(s.player.ammo).toBe(2);     // exactly 3 of 5 balls spent
 });
 
 test("monster touching player deals damage on cooldown", () => {
@@ -1039,7 +1051,8 @@ git commit -m "feat: bouncing ball physics and combat resolution"
 
 ```ts
 // src/systems/ai.test.ts
-import { updateMonsters, MONSTER_STEP, CHASE_RANGE } from "./ai";
+// note: CHASE_RANGE deliberately not imported — unused imports fail `noUnusedLocals`
+import { updateMonsters, MONSTER_STEP } from "./ai";
 import { LightingSystem } from "./lighting";
 import { createInitialPlayer, MONSTER_MAX_HP, type GameState, type Monster } from "../state/state";
 import type { Maze } from "../maze/maze";
@@ -1212,7 +1225,8 @@ function maze(n = 6): Maze {
   const cells = Array.from({ length: n * n }, () => ({
     walls: { N: false, E: false, S: false, W: false },
   }));
-  return { cols: n, rows: n, cells, at: (x, y) => cells[y * n + x] };
+  // params must be explicitly typed — strict mode rejects implicit any here
+  return { cols: n, rows: n, cells, at: (x: number, y: number) => cells[y * n + x] };
 }
 
 function state(): GameState {
@@ -1341,7 +1355,9 @@ git commit -m "feat: pickups and candle dropping"
   // Build a fresh GameState for a level. Player carries over (or fresh at level 1).
   // Difficulty scaling: cols=rows=8+level*2; monsterCount=level+1; pickupCount=4.
   // Core placed at the farthest-ish corner; player at (0,0). Monsters/pickups on
-  // random non-spawn, non-core tiles. Charges the spawn tile's light. Uses rng.
+  // random non-spawn, non-core tiles. Monsters additionally spawn at Manhattan
+  // distance > 3 from the player spawn so a hunter never opens the level already
+  // chasing. Charges the spawn tile's light. Uses rng.
   export function buildLevel(level: number, rng: () => number, carry?: Partial<Player>): GameState;
   // Win when player reaches core -> status "won". Lose when health<=0 -> status "dead".
   export function checkEndConditions(state: GameState): void;
@@ -1380,6 +1396,15 @@ test("player spawns at origin, core elsewhere, nothing overlaps spawn/core", () 
   for (const p of s.pickups) {
     expect(p.pos).not.toEqual({ x: 0, y: 0 });
     expect(p.pos).not.toEqual(s.core);
+  }
+});
+
+test("monsters never spawn within chase range of the player's start", () => {
+  for (const seed of [1, 2, 3, 4, 5]) {
+    const s = buildLevel(1, seeded(seed));
+    for (const m of s.monsters) {
+      expect(m.pos.x + m.pos.y).toBeGreaterThan(3);
+    }
   }
 });
 
@@ -1452,7 +1477,10 @@ export function buildLevel(level: number, rng: () => number, carry?: Partial<Pla
   const monsters: Monster[] = [];
   const monsterCount = level + 1;
   for (let i = 0; i < monsterCount; i++) {
-    const pos = randomFreeTile(size, size, rng, taken);
+    let pos = randomFreeTile(size, size, rng, taken);
+    // never open the level with a hunter already in chase range of the
+    // spawn (spawn is the origin, so Manhattan distance is just x+y)
+    while (pos.x + pos.y <= 3) pos = randomFreeTile(size, size, rng, taken);
     taken.push(pos);
     monsters.push({ id: i + 1, pos, hp: MONSTER_MAX_HP, state: "wander" });
   }
@@ -1743,6 +1771,8 @@ Generate these with model `nano-banana-pro`, transparent background, top-down/is
 
 Process for each: call `openart_generate_image` (model `nano-banana-pro`, mode `text2image`, the prompt above), then `openart_creation_wait` for completion, then download the result URL into `public/assets/<name>` (use the Bash tool: `curl -L -o public/assets/<name> "<url>"`). Confirm each file is a non-empty PNG.
 
+**Alpha caveat:** image models usually render "transparent background" as *solid black*, not true alpha. Don't fight it — our sprites are glowing objects on black, and the renderer draws them with `"screen"` composite (Step 3), which makes pure black pixels vanish for free. Prompting for a black background is therefore *good*; just verify each downloaded sprite sits on a clean near-black field with no watermark or border.
+
 - [ ] **Step 2: Create `src/render/sprites.ts`**
 
 ```ts
@@ -1781,7 +1811,13 @@ private sprite(name: string, g: Vec2, toScreen: (g: Vec2) => Vec2, size: number)
   const img = this.sprites.get(name);
   if (!img) return false;
   const s = toScreen(g);
+  this.ctx.save();
+  // "screen" blend: black pixels contribute nothing, so sprites generated on a
+  // black background composite cleanly even without a real alpha channel —
+  // and glowing sprites additively brighten the scene, which fits the aesthetic.
+  this.ctx.globalCompositeOperation = "screen";
   this.ctx.drawImage(img, s.x - size / 2, s.y - size / 2, size, size);
+  this.ctx.restore();
   return true;
 }
 ```
